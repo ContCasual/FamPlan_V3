@@ -1,0 +1,8 @@
+{
+  "theme_mode": 2,
+  "font_size": 13,
+  "kiosk_mode": false,
+  "autosave_interval": 5,
+  "start_page": "Dashboard",
+  "data_path": "./data"
+}

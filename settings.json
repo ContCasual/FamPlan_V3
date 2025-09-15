@@ -1,0 +1,12 @@
+{
+  "auto_save": true,
+  "save_interval": 30,
+  "grid_size": 40,
+  "animation_speed": 250,
+  "fullscreen_on_start": true,
+  "show_seconds": false,
+  "weather_location": "London",
+  "temperature_unit": "Celsius",
+  "24_hour_format": true,
+  "theme_on_start": "Dark Glass"
+}
