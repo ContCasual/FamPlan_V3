@@ -1,6 +1,5 @@
 """
-Modern Family Calendar Widget - Qt Compatible Version
-Removes all unsupported CSS properties that cause "unknown property" errors
+Modern Family Calendar Widget - Qt Compatible Version with consistent popup styling
 """
 
 import json
@@ -145,61 +144,273 @@ class EventManager:
 
 
 class EventDialog(QDialog):
-    """Dialog for adding/editing calendar events."""
+    """Dialog for adding/editing calendar events with consistent theming."""
     
     def __init__(self, parent=None, event: EventData = None, selected_date: str = None):
         super().__init__(parent)
         self.event = event
         self.selected_date = selected_date or datetime.now().strftime("%Y-%m-%d")
-        self.setWindowTitle("Add Event" if not event else "Edit Event")
+        
+        # Configure dialog for frameless, rounded appearance
         self.setModal(True)
-        self.setFixedSize(400, 350)
+        self.setFixedSize(450, 450)
+        self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        
         self.setup_ui()
         
         if event:
             self.load_event_data()
     
     def setup_ui(self):
-        layout = QVBoxLayout(self)
+        # Main layout with no margins (container will handle spacing)
+        main_layout = QVBoxLayout(self)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(0)
         
+        # Create rounded container
+        container = QFrame()
+        container.setObjectName("main_container")
+        container_layout = QVBoxLayout(container)
+        container_layout.setContentsMargins(30, 30, 30, 30)
+        container_layout.setSpacing(25)
+        
+        # Header
+        header_text = "Edit Event" if self.event else "Add Event"
+        header_label = QLabel(header_text)
+        header_label.setFont(QFont("Segoe UI", 24, QFont.Weight.Bold))
+        header_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        header_label.setObjectName("header_label")
+        container_layout.addWidget(header_label)
+        
+        # Form layout
         form_layout = QFormLayout()
+        form_layout.setSpacing(25)
+        form_layout.setVerticalSpacing(22)
+        form_layout.setHorizontalSpacing(18)
+        form_layout.setLabelAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
+        form_layout.setFormAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         
         # Title
         self.title_edit = QLineEdit()
         self.title_edit.setPlaceholderText("Event title")
+        self.title_edit.setFixedHeight(42)
+        self.title_edit.setObjectName("form_input")
         form_layout.addRow("Title:", self.title_edit)
         
         # Date
         self.date_edit = QLineEdit(self.selected_date)
-        form_layout.addRow("Date (YYYY-MM-DD):", self.date_edit)
+        self.date_edit.setFixedHeight(42)
+        self.date_edit.setObjectName("form_input")
+        form_layout.addRow("Date:", self.date_edit)
         
         # Time
         self.time_edit = QLineEdit()
         self.time_edit.setPlaceholderText("e.g., 9:00 AM - 10:00 AM")
+        self.time_edit.setFixedHeight(42)
+        self.time_edit.setObjectName("form_input")
         form_layout.addRow("Time:", self.time_edit)
         
         # Category
         self.category_combo = QComboBox()
         categories = ["General", "Work", "Personal", "Health", "Family", "Travel", "Birthday"]
         self.category_combo.addItems(categories)
+        self.category_combo.setFixedHeight(42)
+        self.category_combo.setObjectName("form_combo")
         form_layout.addRow("Category:", self.category_combo)
         
         # Description
         self.description_edit = QTextEdit()
-        self.description_edit.setMaximumHeight(80)
+        self.description_edit.setFixedHeight(75)
         self.description_edit.setPlaceholderText("Optional description")
+        self.description_edit.setObjectName("form_textarea")
         form_layout.addRow("Description:", self.description_edit)
         
-        layout.addLayout(form_layout)
+        container_layout.addLayout(form_layout)
+        
+        # Spacer - increased to prevent button overlap
+        container_layout.addSpacing(30)
         
         # Buttons
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel,
-            Qt.Orientation.Horizontal
-        )
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
-        layout.addWidget(buttons)
+        button_layout = QHBoxLayout()
+        button_layout.setSpacing(20)
+        
+        cancel_btn = QPushButton("✕ Cancel")
+        cancel_btn.setFixedHeight(42)
+        cancel_btn.setMinimumWidth(120)
+        cancel_btn.setFont(QFont("Segoe UI", 13, QFont.Weight.Medium))
+        cancel_btn.setObjectName("cancel_button")
+        cancel_btn.clicked.connect(self.reject)
+        
+        ok_btn = QPushButton("✓ OK")
+        ok_btn.setFixedHeight(42)
+        ok_btn.setMinimumWidth(120)
+        ok_btn.setFont(QFont("Segoe UI", 13, QFont.Weight.Medium))
+        ok_btn.setObjectName("ok_button")
+        ok_btn.clicked.connect(self.accept)
+        
+        button_layout.addStretch()
+        button_layout.addWidget(cancel_btn)
+        button_layout.addWidget(ok_btn)
+        button_layout.addStretch()
+        
+        container_layout.addLayout(button_layout)
+        
+        # Add container to main layout
+        main_layout.addWidget(container)
+        
+        # Apply styling
+        self.apply_consistent_styling()
+    
+    def apply_consistent_styling(self):
+        """Apply consistent dark theme styling matching the grocery popup."""
+        self.setStyleSheet("""
+            QDialog {
+                background-color: transparent;
+            }
+            
+            QFrame#main_container {
+                background-color: #2A2A2A;
+                border: 2px solid #404040;
+                border-radius: 18px;
+            }
+            
+            QLabel#header_label {
+                color: #FFFFFF;
+                background: transparent;
+                margin-bottom: 8px;
+                font-weight: bold;
+            }
+            
+            QLabel {
+                color: #B0B0B0;
+                background: transparent;
+                font-weight: 600;
+                font-size: 13px;
+                min-width: 80px;
+                padding-top: 2px;
+            }
+            
+            QLineEdit#form_input, QTextEdit#form_textarea {
+                background-color: #1C1C1C;
+                border: 2px solid #404040;
+                border-radius: 12px;
+                color: #E0E0E0;
+                padding: 12px 16px;
+                font-size: 14px;
+                font-family: "Segoe UI";
+                selection-background-color: #4A9EFF;
+                outline: none;
+            }
+            
+            QLineEdit#form_input:focus, QTextEdit#form_textarea:focus {
+                border-color: #4A9EFF;
+                outline: none;
+                background-color: #1E1E1E;
+            }
+            
+            QLineEdit#form_input::placeholder, QTextEdit#form_textarea::placeholder {
+                color: #666666;
+            }
+            
+            QComboBox#form_combo {
+                background-color: #1C1C1C;
+                border: 2px solid #404040;
+                border-radius: 12px;
+                color: #E0E0E0;
+                padding: 12px 16px;
+                font-size: 14px;
+                font-family: "Segoe UI";
+                min-width: 160px;
+                selection-background-color: #4A9EFF;
+                outline: none;
+            }
+            
+            QComboBox#form_combo:focus {
+                border-color: #4A9EFF;
+                background-color: #1E1E1E;
+                outline: none;
+            }
+            
+            QComboBox#form_combo::drop-down {
+                border: none;
+                background: transparent;
+                width: 0px;
+                margin: 0px;
+            }
+            
+            QComboBox#form_combo::down-arrow {
+                image: none;
+                border: none;
+                background: transparent;
+                width: 0px;
+                height: 0px;
+            }
+            
+            QComboBox#form_combo QAbstractItemView {
+                background-color: #2A2A2A;
+                border: 2px solid #404040;
+                border-radius: 10px;
+                color: #E0E0E0;
+                selection-background-color: #4A9EFF;
+                outline: none;
+                padding: 6px;
+                margin-top: 2px;
+            }
+            
+            QComboBox#form_combo QAbstractItemView::item {
+                padding: 8px 12px;
+                border-radius: 6px;
+                margin: 1px;
+            }
+            
+            QComboBox#form_combo QAbstractItemView::item:hover {
+                background-color: #404040;
+            }
+            
+            QComboBox#form_combo QAbstractItemView::item:selected {
+                background-color: #4A9EFF;
+                color: white;
+            }
+            
+            QPushButton#cancel_button {
+                background-color: #4A4A4A;
+                color: #E0E0E0;
+                border: 2px solid #5A5A5A;
+                border-radius: 12px;
+                font-weight: 600;
+                padding: 12px 24px;
+            }
+            
+            QPushButton#cancel_button:hover {
+                background-color: #5A5A5A;
+                border-color: #6A6A6A;
+            }
+            
+            QPushButton#cancel_button:pressed {
+                background-color: #3A3A3A;
+                border-color: #4A4A4A;
+            }
+            
+            QPushButton#ok_button {
+                background-color: #4A9EFF;
+                color: #FFFFFF;
+                border: 2px solid #4A9EFF;
+                border-radius: 12px;
+                font-weight: 600;
+                padding: 12px 24px;
+            }
+            
+            QPushButton#ok_button:hover {
+                background-color: #5BA9FF;
+                border-color: #5BA9FF;
+            }
+            
+            QPushButton#ok_button:pressed {
+                background-color: #3A8EEF;
+                border-color: #3A8EEF;
+            }
+        """)
     
     def load_event_data(self):
         self.title_edit.setText(self.event.title)

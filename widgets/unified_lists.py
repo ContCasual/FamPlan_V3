@@ -1,4 +1,4 @@
-"""Unified list widgets with persistent data, real-time sync, and quick-add grocery popup."""
+"""Unified list widgets with persistent data, real-time sync, and fixed quick-add grocery popup."""
 
 import json
 import os
@@ -436,7 +436,7 @@ class AdvancedUnifiedListWidget(QFrame):
         self.data_manager.update_list_data(self.title, [i.item_data for i in self.items])
 
     def show_quick_add_groceries(self):
-        """Show a popup with common grocery items for quick adding - with header-style theming."""
+        """Show a popup with common grocery items for quick adding - FIXED VERSION."""
         grocery_items = [
             "Milk", "Eggs", "Bread", "Chicken Breast", "Whole Chicken", 
             "Strawberries", "Raspberries", "Grapes", "Apples", "Bananas",
@@ -494,16 +494,18 @@ class AdvancedUnifiedListWidget(QFrame):
             lw.addItem(item)
         layout.addWidget(lw)
         
-        # Button layout at bottom
+        # Button layout at bottom - FIXED VERSION
         button_layout = QHBoxLayout()
         button_layout.setSpacing(12)
         
         cancel_btn = QPushButton("Cancel")
-        cancel_btn.setFixedSize(100, 35)
+        cancel_btn.setFixedHeight(35)
+        cancel_btn.setMinimumWidth(100)  # Use minimum width instead of fixed
         cancel_btn.setFont(QFont("Segoe UI", 12, QFont.Weight.Medium))
         
         add_btn = QPushButton("Add Selected Item")
-        add_btn.setFixedSize(140, 35)
+        add_btn.setFixedHeight(35) 
+        add_btn.setMinimumWidth(140)  # Use minimum width instead of fixed
         add_btn.setFont(QFont("Segoe UI", 12, QFont.Weight.Medium))
         add_btn.setEnabled(False)
         
@@ -545,138 +547,73 @@ class AdvancedUnifiedListWidget(QFrame):
 
     def _apply_grocery_dialog_theme(self, dialog, container):
         """Apply header-style theming to grocery dialog."""
-        # Check if we have a theme manager (like header does)
-        if hasattr(self, 'theme_manager') and self.theme_manager:
-            theme = self.theme_manager.get_current_theme()
-            dialog.setStyleSheet(f"""
-                QDialog {{
-                    background-color: {theme.dialog_bg};
-                    border: 2px solid {theme.dialog_border};
-                    border-radius: 16px;
-                }}
-            """)
-            container.setStyleSheet("background-color: transparent;")
-        else:
-            # Apply default dark theme matching header style
-            dialog.setStyleSheet("""
-                QDialog {
-                    background-color: #2A2A2A;
-                    border: 2px solid #404040;
-                    border-radius: 16px;
-                }
-            """)
-            container.setStyleSheet("background-color: transparent;")
+        # Apply default dark theme matching header style
+        dialog.setStyleSheet("""
+            QDialog {
+                background-color: #2A2A2A;
+                border: 2px solid #404040;
+                border-radius: 16px;
+            }
+        """)
+        container.setStyleSheet("background-color: transparent;")
 
     def _apply_grocery_element_themes(self, header_label, instruction_label, list_widget, add_btn, cancel_btn):
-        """Apply themed styling to grocery dialog elements."""
-        # Check if we have a theme manager
-        if hasattr(self, 'theme_manager') and self.theme_manager:
-            theme = self.theme_manager.get_current_theme()
-            
-            # Label styling
-            header_label.setStyleSheet(f"color: {theme.text_color}; background: transparent;")
-            instruction_label.setStyleSheet(f"color: {theme.text_secondary}; background: transparent;")
-            
-            # List widget styling
-            list_widget.setStyleSheet(f"""
-                QListWidget {{
-                    background-color: {theme.bg_color};
-                    border: 1px solid {theme.border_color};
-                    border-radius: 8px;
-                    color: {theme.text_color};
-                    selection-background-color: {theme.button_bg};
-                    selection-color: {theme.button_text};
-                    outline: none;
-                    padding: 4px;
-                }}
-                QListWidget::item {{
-                    padding: 8px 12px;
-                    border-radius: 4px;
-                    margin: 1px;
-                }}
-                QListWidget::item:hover {{
-                    background-color: {theme.hover_color};
-                }}
-                QListWidget::item:selected {{
-                    background-color: {theme.button_bg};
-                    color: {theme.button_text};
-                }}
-            """)
-            
-            # Button styling - both use neutral style like header
-            button_style = f"""
-                QPushButton {{
-                    background-color: {theme.border_color};
-                    color: {theme.text_color};
-                    border: none;
-                    border-radius: 8px;
-                    font-weight: 600;
-                }}
-                QPushButton:hover:enabled {{
-                    background-color: {theme.hover_color};
-                }}
-                QPushButton:disabled {{
-                    background-color: {theme.border_color};
-                    color: {theme.text_secondary};
-                    opacity: 0.6;
-                }}
-            """
-            
-            add_btn.setStyleSheet(button_style)
-            cancel_btn.setStyleSheet(button_style)
-            
-        else:
-            # Apply default dark theme
-            header_label.setStyleSheet("color: #E0E0E0; background: transparent;")
-            instruction_label.setStyleSheet("color: #A0A0A0; background: transparent;")
-            
-            # List widget default dark styling
-            list_widget.setStyleSheet("""
-                QListWidget {
-                    background-color: #1C1C1C;
-                    border: 1px solid #404040;
-                    border-radius: 8px;
-                    color: #E0E0E0;
-                    selection-background-color: #4A9EFF;
-                    selection-color: #FFFFFF;
-                    outline: none;
-                    padding: 4px;
-                }
-                QListWidget::item {
-                    padding: 8px 12px;
-                    border-radius: 4px;
-                    margin: 1px;
-                }
-                QListWidget::item:hover {
-                    background-color: #333333;
-                }
-                QListWidget::item:selected {
-                    background-color: #4A9EFF;
-                    color: #FFFFFF;
-                }
-            """)
-            
-            # Button styling - neutral like header
-            button_style = """
-                QPushButton {
-                    background-color: #4A4A4A;
-                    color: #E0E0E0;
-                    border: none;
-                    border-radius: 8px;
-                    font-weight: 600;
-                }
-                QPushButton:hover:enabled {
-                    background-color: #5A5A5A;
-                }
-                QPushButton:disabled {
-                    background-color: #4A4A4A;
-                    color: #666666;
-                    opacity: 0.6;
-                }
-            """
-            
-            add_btn.setStyleSheet(button_style)
-            cancel_btn.setStyleSheet(button_style)
+        """Apply themed styling to grocery dialog elements - ENHANCED VERSION."""
+        # Apply default dark theme
+        header_label.setStyleSheet("color: #E0E0E0; background: transparent;")
+        instruction_label.setStyleSheet("color: #A0A0A0; background: transparent;")
+        
+        # List widget default dark styling
+        list_widget.setStyleSheet("""
+            QListWidget {
+                background-color: #1C1C1C;
+                border: 2px solid #404040;
+                border-radius: 8px;
+                color: #E0E0E0;
+                selection-background-color: #4A9EFF;
+                selection-color: #FFFFFF;
+                outline: none;
+                padding: 4px;
+            }
+            QListWidget::item {
+                padding: 8px 12px;
+                border-radius: 4px;
+                margin: 1px;
+            }
+            QListWidget::item:hover {
+                background-color: #333333;
+            }
+            QListWidget::item:selected {
+                background-color: #4A9EFF;
+                color: #FFFFFF;
+            }
+        """)
+        
+        # Button styling - enhanced neutral style with proper padding
+        button_style = """
+            QPushButton {
+                background-color: #4A4A4A;
+                color: #E0E0E0;
+                border: none;
+                border-radius: 8px;
+                font-weight: 600;
+                padding: 8px 16px;
+            }
+            QPushButton:hover:enabled {
+                background-color: #5A5A5A;
+            }
+            QPushButton:pressed {
+                background-color: #3A3A3A;
+            }
+            QPushButton:disabled {
+                background-color: #4A4A4A;
+                color: #666666;
+                opacity: 0.6;
+            }
+        """
+        
+        add_btn.setStyleSheet(button_style)
+        cancel_btn.setStyleSheet(button_style)
 
 # --- Singleton/global DataManager ---
 

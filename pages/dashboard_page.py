@@ -1,4 +1,4 @@
-"""Dashboard page with unified layout, proper theming, and instant synchronization."""
+"""Dashboard page with unified layout, proper theming, and Today's Events widget."""
 
 from PyQt6.QtWidgets import (
     QWidget,
@@ -12,15 +12,16 @@ from PyQt6.QtCore import Qt
 
 from famplan.widgets.unified_lists import UnifiedListWidget, get_global_data_manager
 from famplan.widgets.unified_media import UnifiedMediaWidget
-from famplan.widgets.unified_calendar import ModernFamilyCalendar
+# Import the TodaysEventsWidget we created
+from famplan.widgets.todays_events import TodaysEventsWidget
 
 
 class DashboardPage(QWidget):
-    """Dashboard page with unified layout, consistent theming, and instant synchronization."""
+    """Dashboard page with unified layout, consistent theming, and Today's Events widget."""
 
     def __init__(self):
         super().__init__()
-        self.calendar_widget = None
+        self.todays_events_widget = None
         self.shopping_widget = None
         self.todo_widget = None
         self.media_widget = None
@@ -37,7 +38,7 @@ class DashboardPage(QWidget):
         self.apply_default_theme()
 
     def setup_ui(self):
-        """Setup dashboard UI with original layout."""
+        """Setup dashboard UI with original layout structure."""
         main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(15, 15, 15, 15)
         main_layout.setSpacing(15)
@@ -54,7 +55,7 @@ class DashboardPage(QWidget):
 
     def create_widgets(self):
         """Create dashboard widgets."""
-        self.calendar_widget = ModernFamilyCalendar()
+        self.todays_events_widget = TodaysEventsWidget()
         self.shopping_widget = UnifiedListWidget(
             "Shopping", "🛒", data_manager=get_global_data_manager()
         )
@@ -67,7 +68,7 @@ class DashboardPage(QWidget):
         expand_policy = QSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
         )
-        self.calendar_widget.setSizePolicy(expand_policy)
+        self.todays_events_widget.setSizePolicy(expand_policy)
         self.shopping_widget.setSizePolicy(expand_policy)
         self.todo_widget.setSizePolicy(expand_policy)
 
@@ -76,21 +77,21 @@ class DashboardPage(QWidget):
         )
         self.media_widget.setSizePolicy(media_policy)
 
-        # Add shadows - keep shadow for calendar on dashboard
-        self.add_shadow(self.calendar_widget, radius=15)
+        # Add shadows - keep shadow for today's events widget on dashboard
+        self.add_shadow(self.todays_events_widget, radius=15)
         self.add_shadow(self.shopping_widget, radius=15)
         self.add_shadow(self.todo_widget, radius=15)
         self.add_shadow(self.media_widget, blur_radius=35, y_offset=6, radius=18)
 
     def connect_signals(self):
         """Connect signals for instant updates between widgets."""
-        # Connect calendar events_changed signal to handle synchronization
-        if self.calendar_widget:
-            self.calendar_widget.events_changed.connect(self.on_calendar_events_updated)
+        # Connect today's events widget signals
+        if self.todays_events_widget:
+            self.todays_events_widget.events_changed.connect(self.on_events_updated)
     
-    def on_calendar_events_updated(self):
-        """Handle when calendar events are updated."""
-        # The calendar will automatically update itself via the global event manager
+    def on_events_updated(self):
+        """Handle when events are updated."""
+        # The today's events widget will automatically update itself via the global event manager
         # This method can be used for additional dashboard-specific updates if needed
         pass
 
@@ -103,17 +104,19 @@ class DashboardPage(QWidget):
         color=QColor(0, 0, 0, 200),
         radius=12,
     ):
-        """Apply shadow to widget."""
-        # Don't apply border-radius styling to calendar widget
-        if not isinstance(widget, type(self.calendar_widget)):
+        """Apply shadow to widget using the styling utility."""
+        try:
+            from famplan.styling import apply_shadow
+            apply_shadow(widget, blur_radius, x_offset, y_offset, color, radius)
+        except ImportError:
+            # Fallback to inline implementation if styling module not found
             widget.setStyleSheet(f"border-radius: {radius}px;")
-        
-        shadow = QGraphicsDropShadowEffect()
-        shadow.setBlurRadius(blur_radius)
-        shadow.setXOffset(x_offset)
-        shadow.setYOffset(y_offset)
-        shadow.setColor(color)
-        widget.setGraphicsEffect(shadow)
+            shadow = QGraphicsDropShadowEffect()
+            shadow.setBlurRadius(blur_radius)
+            shadow.setXOffset(x_offset)
+            shadow.setYOffset(y_offset)
+            shadow.setColor(color)
+            widget.setGraphicsEffect(shadow)
 
     def setup_content_layout(self):
         """Setup content layout exactly like original app."""
@@ -134,21 +137,40 @@ class DashboardPage(QWidget):
 
         if self.is_horizontal_layout:
             layout = QHBoxLayout(self.content_widget)
-            layout.addWidget(self.calendar_widget, 3)
+            layout.setContentsMargins(0, 0, 0, 0)
+            layout.setSpacing(15)
+            layout.setAlignment(Qt.AlignmentFlag.AlignTop)
+            
+            # Add Today's Events widget
+            layout.addWidget(self.todays_events_widget, 3)
 
+            # Create lists container
             lists_container = QWidget()
             lists_container.setSizePolicy(expand_policy)
             lists_layout = QVBoxLayout(lists_container)
+            lists_layout.setContentsMargins(0, 0, 0, 0)
+            lists_layout.setSpacing(15)
+            lists_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
+            
             lists_layout.addWidget(self.shopping_widget, 1)
             lists_layout.addWidget(self.todo_widget, 1)
             layout.addWidget(lists_container, 2)
         else:
             layout = QVBoxLayout(self.content_widget)
-            layout.addWidget(self.calendar_widget, 3)
+            layout.setContentsMargins(0, 0, 0, 0)
+            layout.setSpacing(15)
+            layout.setAlignment(Qt.AlignmentFlag.AlignTop)
+            
+            layout.addWidget(self.todays_events_widget, 3)
 
+            # Create lists container  
             lists_container = QWidget()
             lists_container.setSizePolicy(expand_policy)
             lists_layout = QHBoxLayout(lists_container)
+            lists_layout.setContentsMargins(0, 0, 0, 0)
+            lists_layout.setSpacing(15)
+            lists_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
+            
             lists_layout.addWidget(self.shopping_widget, 1)
             lists_layout.addWidget(self.todo_widget, 1)
             layout.addWidget(lists_container, 2)
@@ -178,7 +200,8 @@ class DashboardPage(QWidget):
             'text_secondary': '#b0b0b0',    # Secondary text
             'button_bg': '#3d3d3d',         # Button background
             'accent_color': '#4A9EFF',      # Blue accent color
-            'button_hover': '#4d4d4d'       # Button hover color
+            'button_hover': '#4d4d4d',      # Button hover color
+            'hover_color': '#3A3A3A'        # General hover color
         }
 
     def apply_default_theme(self):
@@ -197,36 +220,43 @@ class DashboardPage(QWidget):
         # Store complete theme data for later use
         self.current_theme_data = complete_theme
         
-        # Apply main dashboard styling
+        # Apply main dashboard styling including specific widget styling
         self.setStyleSheet(
             f"""
             DashboardPage {{
                 background-color: {complete_theme['bg_color']};
             }}
-            QLabel {{
-                color: {complete_theme['text_color']};
+            DashboardPage > QWidget {{
+                background-color: {complete_theme['bg_color']};
             }}
-            QPushButton {{
+            TodaysEventsWidget, UnifiedListWidget, AdvancedUnifiedListWidget {{
                 background-color: {complete_theme['card_bg']};
+                border: 2px solid {complete_theme['border_color']};
+                border-radius: 15px;
+            }}
+            TodaysEventsWidget QLabel, UnifiedListWidget QLabel, AdvancedUnifiedListWidget QLabel {{
+                color: {complete_theme['text_color']};
+                background: transparent;
+                border: none;
+            }}
+            TodaysEventsWidget QPushButton, UnifiedListWidget QPushButton, AdvancedUnifiedListWidget QPushButton {{
+                background-color: {complete_theme['button_bg']};
                 border: 2px solid {complete_theme['border_color']};
                 border-radius: 8px;
                 color: {complete_theme['text_color']};
                 font-weight: 600;
                 padding: 8px 16px;
             }}
-            QPushButton:hover {{
-                background-color: {complete_theme['text_secondary']};
+            TodaysEventsWidget QPushButton:hover, UnifiedListWidget QPushButton:hover, AdvancedUnifiedListWidget QPushButton:hover {{
+                background-color: {complete_theme['button_hover']};
                 border-color: {complete_theme['accent_color']};
-            }}
-            QWidget {{
-                background-color: {complete_theme['bg_color']};
             }}
             """
         )
 
         # Apply theme to all widgets
         widgets_to_theme = [
-            self.calendar_widget,
+            self.todays_events_widget,
             self.shopping_widget,
             self.todo_widget,
             self.media_widget,
