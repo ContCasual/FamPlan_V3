@@ -1,0 +1,17 @@
+# Ignore all Python cache folders recursively
+**/__pycache__/
+**/*.pyc
+
+# Ignore compiled Python files
+*.pyc
+*.pyo
+*.pyd
+
+# Ignore virtual environment folders (optional)
+venv/
+env/
+
+# Ignore general log and temp files
+*.log
+*.tmp
+
