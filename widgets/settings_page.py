@@ -2,8 +2,11 @@
 
 import json
 import os
+import sys
+import logging
 from datetime import datetime
 from pathlib import Path
+from typing import Dict, Any, Optional
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame,
     QScrollArea, QComboBox, QSlider, QCheckBox, QLineEdit, QSpinBox,
@@ -11,6 +14,10 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtGui import QFont, QPixmap
 from PyQt6.QtCore import Qt, pyqtSignal, QStandardPaths, QTimer
+
+# Setup logging for better error tracking
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 
 class SettingsSection(QFrame):
@@ -103,18 +110,44 @@ class SettingsPage(QWidget):
         self.auto_save_timer.timeout.connect(self.auto_save_settings)
         self.auto_save_timer.setSingleShot(True)
         
-    def get_settings_file_path(self):
-        """Get the settings file path."""
+    def get_settings_file_path(self) -> Path:
+        """Get the settings file path with enhanced error handling."""
         try:
+            # Try to get the standard app data location
             app_data = QStandardPaths.writableLocation(
                 QStandardPaths.StandardLocation.AppDataLocation
             )
-        except:
+            if not app_data:
+                raise RuntimeError("Could not determine app data location")
+                
+        except Exception as e:
+            logger.warning(f"Could not get standard app data location: {e}")
+            # Fallback to user home directory
             app_data = str(Path.home() / ".local" / "share")
         
-        settings_dir = Path(app_data) / "FamPlan"
-        settings_dir.mkdir(parents=True, exist_ok=True)
-        return settings_dir / "settings.json"
+        try:
+            settings_dir = Path(app_data) / "FamPlan"
+            settings_dir.mkdir(parents=True, exist_ok=True)
+            settings_file = settings_dir / "settings.json"
+            
+            # Test if we can write to this location
+            test_file = settings_dir / ".write_test"
+            try:
+                with open(test_file, 'w') as f:
+                    f.write("test")
+                test_file.unlink()
+            except Exception:
+                # If we can't write to the standard location, use current directory
+                logger.warning(f"Cannot write to {settings_dir}, using current directory")
+                settings_file = Path("./famplan_settings.json")
+                
+            logger.info(f"Settings file path: {settings_file}")
+            return settings_file
+            
+        except Exception as e:
+            logger.error(f"Error determining settings file path: {e}")
+            # Final fallback
+            return Path("./famplan_settings.json")
         
     def setup_ui(self):
         """Setup the settings page UI."""
@@ -527,8 +560,57 @@ class SettingsPage(QWidget):
         self.auto_save_timer.start(5000)  # Auto-save after 5 seconds of no changes
     
     def auto_save_settings(self):
-        """Auto-save settings after a delay."""
-        self.save_settings(show_message=False)
+        """Auto-save settings after a delay with error handling."""
+        try:
+            success = self.save_settings(show_message=False)
+            if success:
+                logger.info("Auto-save completed successfully")
+            else:
+                logger.warning("Auto-save failed")
+        except Exception as e:
+            logger.error(f"Auto-save error: {e}")
+    
+    def validate_settings(self, settings: Dict[str, Any]) -> bool:
+        """Validate settings structure and types."""
+        try:
+            required_keys = {
+                "theme_mode": int,
+                "font_size": int,
+                "kiosk_mode": bool,
+                "autosave_interval": int,
+                "start_page": str,
+                "data_path": str,
+                "weather_location": str,
+                "browser_show_refresh": bool,
+                "browser_show_home": bool,
+                "browser_show_external": bool,
+                "browser_show_settings": bool,
+                "websites_enabled": dict
+            }
+            
+            for key, expected_type in required_keys.items():
+                if key not in settings:
+                    logger.warning(f"Missing required setting: {key}")
+                    continue
+                    
+                if not isinstance(settings[key], expected_type):
+                    logger.warning(f"Invalid type for {key}: expected {expected_type.__name__}, got {type(settings[key]).__name__}")
+                    return False
+            
+            # Validate ranges
+            if settings.get("font_size", 12) < 8 or settings.get("font_size", 12) > 24:
+                logger.warning("Font size out of valid range (8-24)")
+                return False
+                
+            if settings.get("theme_mode", 0) not in [0, 1, 2]:
+                logger.warning("Invalid theme mode")
+                return False
+                
+            return True
+            
+        except Exception as e:
+            logger.error(f"Error validating settings: {e}")
+            return False
     
     # Quick select methods
     def select_all_websites(self):
@@ -550,8 +632,8 @@ class SettingsPage(QWidget):
             cb.setChecked(website_id in popular)
         self.on_website_changed()
     
-    def load_settings(self):
-        """Load settings from file."""
+    def load_settings(self) -> Dict[str, Any]:
+        """Load settings from file with comprehensive error handling."""
         default_settings = {
             "theme_mode": 0,
             "font_size": 12,
@@ -575,32 +657,132 @@ class SettingsPage(QWidget):
             }
         }
         
-        if self.settings_file.exists():
-            try:
-                with open(self.settings_file, 'r') as f:
-                    loaded_settings = json.load(f)
-                default_settings.update(loaded_settings)
-                print("Settings loaded successfully")
-            except Exception as e:
-                print(f"Error loading settings: {e}")
-        
-        return default_settings
-    
-    def save_settings(self, show_message=True):
-        """Save current settings to file."""
+        if not self.settings_file or not Path(self.settings_file).exists():
+            logger.info("Settings file does not exist, using defaults")
+            return default_settings
+            
         try:
-            self.settings_file.parent.mkdir(parents=True, exist_ok=True)
+            # Ensure file is readable and not corrupted
+            with open(self.settings_file, 'r', encoding='utf-8') as f:
+                file_content = f.read().strip()
+                
+            if not file_content:
+                logger.warning("Settings file is empty, using defaults")
+                return default_settings
+                
+            # Parse JSON with proper error handling
+            try:
+                loaded_settings = json.loads(file_content)
+            except json.JSONDecodeError as je:
+                logger.error(f"JSON decode error in settings file: {je}")
+                # Try to backup corrupted file
+                backup_path = Path(str(self.settings_file) + ".corrupted.backup")
+                try:
+                    with open(backup_path, 'w', encoding='utf-8') as backup_f:
+                        backup_f.write(file_content)
+                    logger.info(f"Corrupted settings backed up to: {backup_path}")
+                except Exception as backup_error:
+                    logger.error(f"Failed to backup corrupted settings: {backup_error}")
+                return default_settings
+                
+            # Validate loaded settings structure
+            if not isinstance(loaded_settings, dict):
+                logger.error("Settings file does not contain a valid dictionary")
+                return default_settings
+                
+            # Merge with defaults, ensuring type consistency
+            for key, default_value in default_settings.items():
+                if key in loaded_settings:
+                    loaded_value = loaded_settings[key]
+                    # Type validation
+                    if type(loaded_value) == type(default_value):
+                        default_settings[key] = loaded_value
+                    else:
+                        logger.warning(f"Type mismatch for setting '{key}': expected {type(default_value)}, got {type(loaded_value)}")
+                        
+            logger.info("Settings loaded successfully")
+            return default_settings
             
-            with open(self.settings_file, 'w') as f:
-                json.dump(self.current_settings, f, indent=2)
+        except FileNotFoundError:
+            logger.info("Settings file not found, using defaults")
+            return default_settings
+        except PermissionError:
+            logger.error("Permission denied reading settings file")
+            return default_settings
+        except Exception as e:
+            logger.error(f"Unexpected error loading settings: {e}")
+            return default_settings
+    
+    def save_settings(self, show_message: bool = True) -> bool:
+        """Save current settings to file with comprehensive error handling."""
+        if not self.current_settings:
+            logger.error("No settings to save")
+            if show_message:
+                QMessageBox.warning(self, "Save Error", "No settings data to save.")
+            return False
             
-            # Reset save button
-            self.save_btn.setText("Save")
-            self.save_btn.setProperty("unsaved", False)
-            self.save_btn.style().polish(self.save_btn)
+        try:
+            # Ensure parent directory exists
+            settings_path = Path(self.settings_file)
+            settings_path.parent.mkdir(parents=True, exist_ok=True)
+            
+            # Create a backup of existing settings before overwriting
+            if settings_path.exists():
+                try:
+                    backup_path = settings_path.with_suffix('.json.backup')
+                    with open(settings_path, 'r', encoding='utf-8') as original:
+                        with open(backup_path, 'w', encoding='utf-8') as backup:
+                            backup.write(original.read())
+                    logger.info(f"Settings backup created: {backup_path}")
+                except Exception as backup_error:
+                    logger.warning(f"Failed to create backup: {backup_error}")
+            
+            # Validate settings before saving
+            try:
+                json.dumps(self.current_settings)  # Test serialization
+            except (TypeError, ValueError) as ve:
+                logger.error(f"Settings data is not JSON serializable: {ve}")
+                if show_message:
+                    QMessageBox.warning(self, "Save Error", f"Settings contain invalid data: {ve}")
+                return False
+            
+            # Save with atomic write operation
+            temp_file = settings_path.with_suffix('.json.tmp')
+            try:
+                with open(temp_file, 'w', encoding='utf-8') as f:
+                    json.dump(self.current_settings, f, indent=2, ensure_ascii=False)
+                    f.flush()  # Ensure data is written to disk
+                    os.fsync(f.fileno())  # Force write to disk
+                
+                # Atomic rename (POSIX systems)
+                if hasattr(os, 'replace'):
+                    os.replace(temp_file, settings_path)
+                else:
+                    # Fallback for older systems
+                    if settings_path.exists():
+                        settings_path.unlink()
+                    temp_file.rename(settings_path)
+                    
+            except Exception as write_error:
+                # Clean up temp file on error
+                if temp_file.exists():
+                    try:
+                        temp_file.unlink()
+                    except:
+                        pass
+                raise write_error
+            
+            logger.info(f"Settings saved successfully to: {settings_path}")
+            
+            # Update UI state
+            if hasattr(self, 'save_btn'):
+                self.save_btn.setText("Save")
+                self.save_btn.setProperty("unsaved", False)
+                self.save_btn.style().polish(self.save_btn)
             
             # Stop auto-save timer
-            self.auto_save_timer.stop()
+            if hasattr(self, 'auto_save_timer'):
+                self.auto_save_timer.stop()
             
             # Emit signals
             self.settings_saved.emit(self.current_settings)
@@ -608,10 +790,26 @@ class SettingsPage(QWidget):
             if show_message:
                 QMessageBox.information(self, "Settings Saved", "Settings have been saved successfully!")
             
-            print("Settings saved successfully")
+            return True
             
+        except PermissionError:
+            error_msg = f"Permission denied writing to settings file: {self.settings_file}"
+            logger.error(error_msg)
+            if show_message:
+                QMessageBox.warning(self, "Save Error", error_msg)
+            return False
+        except OSError as ose:
+            error_msg = f"OS error saving settings: {ose}"
+            logger.error(error_msg)
+            if show_message:
+                QMessageBox.warning(self, "Save Error", error_msg)
+            return False
         except Exception as e:
-            QMessageBox.warning(self, "Save Error", f"Could not save settings: {e}")
+            error_msg = f"Unexpected error saving settings: {e}"
+            logger.error(error_msg)
+            if show_message:
+                QMessageBox.warning(self, "Save Error", error_msg)
+            return False
     
     def apply_current_theme(self):
         """Apply the current theme to the settings page."""
@@ -1076,43 +1274,146 @@ class SettingsPage(QWidget):
         self.apply_current_theme()
     
     def import_settings(self):
-        """Import settings from a file."""
+        """Import settings from a file with enhanced error handling."""
         file_path, _ = QFileDialog.getOpenFileName(
             self, "Import Settings", "", "JSON Files (*.json);;All Files (*)"
         )
         
-        if file_path:
+        if not file_path:
+            return
+            
+        try:
+            import_path = Path(file_path)
+            if not import_path.exists():
+                QMessageBox.warning(self, "Import Error", "Selected file does not exist.")
+                return
+                
+            if import_path.stat().st_size == 0:
+                QMessageBox.warning(self, "Import Error", "Selected file is empty.")
+                return
+                
+            if import_path.stat().st_size > 10 * 1024 * 1024:  # 10MB limit
+                QMessageBox.warning(self, "Import Error", "Selected file is too large.")
+                return
+                
+            with open(import_path, 'r', encoding='utf-8') as f:
+                file_content = f.read()
+                
+            if not file_content.strip():
+                QMessageBox.warning(self, "Import Error", "Selected file is empty.")
+                return
+                
             try:
-                with open(file_path, 'r') as f:
-                    imported_settings = json.load(f)
+                imported_settings = json.loads(file_content)
+            except json.JSONDecodeError as je:
+                QMessageBox.warning(self, "Import Error", f"Invalid JSON format: {je}")
+                return
                 
-                self.current_settings.update(imported_settings)
-                self.update_ui_from_settings()
+            if not isinstance(imported_settings, dict):
+                QMessageBox.warning(self, "Import Error", "Settings file must contain a JSON object.")
+                return
+            
+            # Validate and merge settings
+            valid_settings = {}
+            for key, value in imported_settings.items():
+                if key in self.current_settings:
+                    # Type validation
+                    expected_type = type(self.current_settings[key])
+                    if type(value) == expected_type:
+                        valid_settings[key] = value
+                    else:
+                        logger.warning(f"Skipping setting '{key}' due to type mismatch")
+                else:
+                    logger.info(f"Unknown setting '{key}' will be imported")
+                    valid_settings[key] = value
+            
+            if not valid_settings:
+                QMessageBox.warning(self, "Import Error", "No valid settings found in the file.")
+                return
                 
-                # Apply theme if changed
-                self.is_dark_mode = self.current_settings.get("theme_mode", 0) == 0
-                self.apply_current_theme()
-                
-                QMessageBox.information(self, "Success", "Settings imported successfully!")
-                
-            except Exception as e:
-                QMessageBox.warning(self, "Import Error", f"Could not import settings: {e}")
+            self.current_settings.update(valid_settings)
+            self.update_ui_from_settings()
+            
+            # Apply theme if changed
+            self.is_dark_mode = self.current_settings.get("theme_mode", 0) == 0
+            self.apply_current_theme()
+            
+            # Mark as unsaved
+            self.mark_unsaved()
+            
+            QMessageBox.information(
+                self, 
+                "Success", 
+                f"Settings imported successfully!\n{len(valid_settings)} settings were updated."
+            )
+            
+        except PermissionError:
+            QMessageBox.warning(self, "Import Error", "Permission denied reading the file.")
+        except Exception as e:
+            logger.error(f"Error importing settings: {e}")
+            QMessageBox.warning(self, "Import Error", f"Could not import settings: {e}")
     
     def export_settings(self):
-        """Export settings to a file."""
+        """Export settings to a file with enhanced error handling."""
         file_path, _ = QFileDialog.getSaveFileName(
             self, "Export Settings", "famplan_settings.json", "JSON Files (*.json);;All Files (*)"
         )
         
-        if file_path:
+        if not file_path:
+            return
+            
+        try:
+            export_path = Path(file_path)
+            
+            # Ensure the directory exists
+            export_path.parent.mkdir(parents=True, exist_ok=True)
+            
+            # Check if we can write to the location
+            if export_path.exists() and not os.access(export_path, os.W_OK):
+                QMessageBox.warning(self, "Export Error", "Cannot write to the selected file.")
+                return
+                
+            # Test JSON serialization before writing
             try:
-                with open(file_path, 'w') as f:
-                    json.dump(self.current_settings, f, indent=2)
+                json_content = json.dumps(self.current_settings, indent=2, ensure_ascii=False)
+            except (TypeError, ValueError) as ve:
+                QMessageBox.warning(self, "Export Error", f"Settings contain invalid data: {ve}")
+                return
+            
+            # Write to file with atomic operation
+            temp_path = export_path.with_suffix('.tmp')
+            try:
+                with open(temp_path, 'w', encoding='utf-8') as f:
+                    f.write(json_content)
+                    f.flush()
+                    os.fsync(f.fileno())
                 
-                QMessageBox.information(self, "Success", "Settings exported successfully!")
-                
-            except Exception as e:
-                QMessageBox.warning(self, "Export Error", f"Could not export settings: {e}")
+                # Atomic rename
+                if hasattr(os, 'replace'):
+                    os.replace(temp_path, export_path)
+                else:
+                    if export_path.exists():
+                        export_path.unlink()
+                    temp_path.rename(export_path)
+                    
+            except Exception as write_error:
+                # Clean up temp file on error
+                if temp_path.exists():
+                    try:
+                        temp_path.unlink()
+                    except:
+                        pass
+                raise write_error
+            
+            QMessageBox.information(self, "Success", f"Settings exported successfully to:\n{export_path}")
+            
+        except PermissionError:
+            QMessageBox.warning(self, "Export Error", "Permission denied writing to the selected location.")
+        except OSError as ose:
+            QMessageBox.warning(self, "Export Error", f"OS error: {ose}")
+        except Exception as e:
+            logger.error(f"Error exporting settings: {e}")
+            QMessageBox.warning(self, "Export Error", f"Could not export settings: {e}")
     
     def browse_data_location(self):
         """Browse for data storage location."""
